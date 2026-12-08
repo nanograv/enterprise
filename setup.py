@@ -7,12 +7,13 @@ with open("README.md", encoding="utf-8") as readme_file:
     readme = readme_file.read()
 
 requirements = [
-    "numpy>=1.16.3",
-    "scipy>=1.2.0",
+    "numpy>2.0",
+    "scipy>=1.14.0",
     "ephem>=3.7.6.0",
     "healpy>=1.14.0",
-    "scikit-sparse>=0.4.5,<0.5",
+    "scikit-sparse>=0.5.1",
     "pyarrow>=17.0.0",
+    "six>=1.16.0",
 ]
 
 test_requirements = []
@@ -29,7 +30,7 @@ setup(
     package_dir={"enterprise": "enterprise"},
     include_package_data=True,
     package_data={"enterprise": ["datafiles/*", "datafiles/ephemeris/*", "datafiles/ng9/*", "datafiles/mdc_open1/*"]},
-    python_requires=">=3.10, <3.15",
+    python_requires=">=3.11, <3.15",
     install_requires=requirements,
     license="MIT license",
     zip_safe=False,
@@ -41,7 +42,6 @@ setup(
         "License :: OSI Approved :: MIT License",
         "Natural Language :: English",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
