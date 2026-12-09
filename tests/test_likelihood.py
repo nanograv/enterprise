@@ -9,6 +9,8 @@ Tests of likelihood module
 """
 
 import unittest
+from unittest import mock
+
 import pytest
 
 import numpy as np
@@ -375,6 +377,63 @@ class TestLikelihood(unittest.TestCase):
 
         msg = "Likelihood mismatch between sparse Cholesky full & inplace"
         assert np.allclose(l1, l2), msg
+
+    def test_like_sparse_recovery(self):
+        """Test that the cached sparse Cholesky factor recovers from a failed factorization"""
+
+        tmin = [p.toas.min() for p in self.psrs]
+        tmax = [p.toas.max() for p in self.psrs]
+        Tspan = np.max(tmax) - np.min(tmin)
+
+        ef = white_signals.MeasurementNoise(parameter.Constant(1.0))
+        pl = utils.powerlaw(log10_A=parameter.Uniform(-18, -12), gamma=parameter.Uniform(1, 7))
+        crn = gp_signals.FourierBasisCommonGP(pl, utils.hd_orf(), components=20, name="GW", Tspan=Tspan)
+        m = gp_signals.TimingModel() + ef + crn
+
+        pta = signal_base.PTA([m(p) for p in self.psrs])
+        params1 = {"GW_log10_A": -14.5, "GW_gamma": 4.33}
+        params2 = {"GW_log10_A": -13.5, "GW_gamma": 3.0}
+
+        like = signal_base.LogLikelihood(pta)
+        l1 = like(params1)
+
+        # a matrix that is not positive definite and is denser than the one the factor was analysed for
+        phiinv, _ = pta.get_phiinv(params1, logdet=True)
+        bad_phiinv = phiinv - 1e3 * np.abs(phiinv).max()
+        with mock.patch.object(pta, "get_phiinv", return_value=(bad_phiinv, 0.0)):
+            msg = "Likelihood is not -inf for a matrix that is not positive definite"
+            assert like(params2) == -np.inf, msg
+
+        fresh = signal_base.LogLikelihood(pta)
+
+        msg = "Likelihood mismatch after a failed sparse Cholesky factorization"
+        assert np.allclose(like(params2), fresh(params2)), msg
+        assert np.allclose(like(params1), l1), msg
+
+        # sksparse falls back to its slower simplicial algorithm for a matrix outside
+        # the analysed pattern; the cached factor must not stay in that form
+        msg = "Cached sparse Cholesky factor changed form after a failed factorization"
+        assert like.cf_sp.is_super == fresh.cf_sp.is_super, msg
+
+    def test_like_call_history(self):
+        """Test that the likelihood does not depend on earlier calls"""
+
+        ef = white_signals.MeasurementNoise(efac=parameter.Constant(1.0))
+        pl = utils.powerlaw(log10_A=parameter.Uniform(-18, -12), gamma=parameter.Uniform(1, 7))
+        rn = gp_signals.FourierBasisGP(pl, components=20)
+        m = gp_signals.TimingModel() + ef + rn
+
+        pta = signal_base.PTA([m(self.psrs[0])])
+        params1 = {"B1855+09_red_noise_log10_A": -14.5, "B1855+09_red_noise_gamma": 4.33}
+        params2 = {"B1855+09_red_noise_log10_A": -13.0, "B1855+09_red_noise_gamma": 3.0}
+
+        # revisit params1 after params2, as an MCMC does after a rejected jump
+        l1 = pta.get_lnlikelihood(params1)
+        _ = pta.get_lnlikelihood(params2)
+        l3 = pta.get_lnlikelihood(params1)
+
+        msg = "Likelihood changed when re-evaluated at the same parameters"
+        assert np.allclose(l1, l3), msg
 
 
 @pytest.mark.skipif(not PINT_INSTALLED, reason="Skipping tests that require PINT because it isn't installed")
