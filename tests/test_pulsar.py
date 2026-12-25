@@ -484,3 +484,21 @@ class TestDuckTyping(unittest.TestCase):
 
         assert not _has_tempo2_interface(MockTempo2BadToas())
         assert not _has_tempo2_interface(MockTempo2BadFlagvals())
+
+
+@pytest.mark.parametrize("ecliptic", [True, False])
+def test_pos_t_without_proper_motion(tmp_path, ecliptic):
+    """pos_t is (ntoas, 3) even if the par file has no proper motion"""
+    with open(datadir + "/B1855+09_NANOGrav_9yv1.gls.par") as f:
+        lines = f.readlines()
+    drop = ["PMLAMBDA", "PMBETA"]
+    if not ecliptic:
+        drop += ["LAMBDA", "BETA", "ECL"]
+        lines += ["RAJ 18:57:36.39\n", "DECJ 09:43:17.2\n"]
+    parfile = tmp_path / "no_pm.par"
+    parfile.write_text("".join(line for line in lines if line.split()[0] not in drop))
+
+    psr = Pulsar(str(parfile), datadir + "/B1855+09_NANOGrav_9yv1.tim", ephem="DE430", timing_package="pint")
+
+    assert psr.pos_t.shape == (len(psr.toas), 3)
+    np.testing.assert_allclose(np.linalg.norm(psr.pos_t, axis=1), 1)
