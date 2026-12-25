@@ -431,11 +431,13 @@ class PintPulsar(BasePulsar):
             "AstrometryEquatorial" if "AstrometryEquatorial" in model.components else "AstrometryEcliptic"
         )
 
-        self._pos_t = (
+        pos_t = (
             model.components[which_astrometry]
             .ssb_to_psb_xyz_ICRS(Time(model.get_barycentric_toas(toas), format="mjd"))
             .value
         )
+        # PINT returns a single 3-vector when there is no proper motion
+        self._pos_t = np.broadcast_to(pos_t, (len(self._toas), 3)).copy()
 
         self.sort_data()
 
